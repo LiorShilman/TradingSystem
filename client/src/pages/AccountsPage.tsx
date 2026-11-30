@@ -1,5 +1,6 @@
 import { useState, type FormEvent } from 'react';
 import { Link } from 'react-router-dom';
+import { CurrencyFlag } from '../components/Flag';
 import {
   ACCOUNT_KINDS,
   ACCOUNT_KIND_LABELS,
@@ -63,8 +64,8 @@ export function AccountsPage() {
                     .filter((c) => c !== 'USD' && eff.rates[c])
                     .map((c) => (
                       <div key={c}>
-                        <span dir="ltr" className="font-medium text-slate-700 tabular-nums dark:text-slate-300">
-                          1$ = {eff.rates[c]} {c}
+                        <span dir="ltr" className="inline-flex items-center gap-1 font-medium text-slate-700 tabular-nums dark:text-slate-300">
+                          <CurrencyFlag code="USD" /> 1$ = {eff.rates[c]} <CurrencyFlag code={c} /> {c}
                         </span>
                         {' · '}
                         {eff.origin[c] === 'manual' ? 'ידני' : fx.data ? fxSourceLabel(fx.data) : ''}
@@ -112,7 +113,7 @@ function AccountGrid({ list, display, rates }: { list: Account[]; display?: Curr
                 {a.broker && ` · ${a.broker}`}
               </div>
             </div>
-            <span className="rounded bg-slate-100 px-2 py-0.5 text-xs dark:bg-slate-800">{a.baseCurrency}</span>
+            <span className="inline-flex items-center gap-1.5 rounded bg-slate-100 px-2 py-0.5 text-xs dark:bg-slate-800" dir="ltr"><CurrencyFlag code={a.baseCurrency} />{a.baseCurrency}</span>
           </div>
           <div className="mt-3 text-lg font-bold">
             <Money value={a.balance} currency={a.baseCurrency} />

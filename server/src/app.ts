@@ -1,6 +1,7 @@
-import { normalizeSymbol } from '@trading/shared';
+import { currenciesForSymbol, normalizeSymbol } from '@trading/shared';
 import express from 'express';
 import { AlertEngine } from './alerts';
+import { CalendarHub, type CalendarFetcher } from './calendar';
 import { CandleHub } from './candles';
 import { advisorRouter, type AdvisorModel } from './routes/advisor';
 import type { FxcmgrClient } from './broker';
@@ -41,6 +42,8 @@ export interface AppOptions {
   tvQuoteClient?: TvQuoteClient | null;
   /** Chart advisor (Claude). Null/absent → the advisor answers 503. */
   advisorModel?: AdvisorModel | null;
+  /** TradingView economic calendar. Off unless given (tests stay offline). */
+  calendarFetcher?: CalendarFetcher | null;
 }
 
 export function createApp(store: Store, opts: AppOptions) {
@@ -56,6 +59,12 @@ export function createApp(store: Store, opts: AppOptions) {
   app.locals.quoteHub = quoteHub;
   const specHub = new SpecHub(store, opts.fxcmgrClient);
   const candleHub = new CandleHub(store, opts.fxcmgrClient);
+  const calendar = new CalendarHub(
+    opts.calendarFetcher ??
+      (async () => {
+        throw new Error('הלוח הכלכלי כבוי');
+      }),
+  );
   const telegram = opts.telegram ?? new Telegram(null, store);
   const alertEngine = new AlertEngine(store, telegram, { publicUrl: opts.publicUrl, isLive: (s) => quoteHub.isLive(s) });
   app.locals.alertEngine = alertEngine;
@@ -98,7 +107,18 @@ export function createApp(store: Store, opts: AppOptions) {
     res.json(s ? await specHub.get(s) : null);
   });
   api.use('/watchlists', watchlistsRouter(store));
-  api.use('/advisor', advisorRouter(store, { quoteHub, candles: candleHub, specs: specHub }, opts.advisorModel ?? null));
+  api.use('/advisor', advisorRouter(store, { quoteHub, candles: candleHub, specs: specHub, calendar }, opts.advisorModel ?? null));
+  // Economic calendar: the whole window, or what's coming for one symbol's currencies.
+  api.get('/calendar', async (_req, res) => {
+    res.json(await calendar.get());
+  });
+  api.get('/calendar/upcoming', async (req, res) => {
+    const symbol = typeof req.query.symbol === 'string' ? normalizeSymbol(req.query.symbol) : null;
+    const hours = Math.min(168, Math.max(1, Number(req.query.hours) || 24));
+    const min = Number(req.query.min) === 0 ? 0 : Number(req.query.min) === -1 ? -1 : 1;
+    const currencies = symbol ? currenciesForSymbol(symbol) : [];
+    res.json({ currencies, ...(await calendar.around(currencies, { hours, minImportance: min })) });
+  });
   api.use('/alerts', alertsRouter(store, alertEngine, { secret: opts.webhookSecret ?? null, publicUrl: opts.publicUrl ?? null, webhookUrl: opts.webhookUrl ?? null }));
   api.use('/telegram', telegramRouter(store, telegram));
   api.use('/export', exportRouter(store));

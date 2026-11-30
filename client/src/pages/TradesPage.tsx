@@ -69,6 +69,10 @@ export function TradesPage() {
     <div className="space-y-6">
       <PageTitle
         actions={
+          <>
+          <Link to="/trades/stats" className="btn-ghost">
+            📊 ביצועים
+          </Link>
           <button
             className="btn-primary"
             onClick={() => {
@@ -78,6 +82,7 @@ export function TradesPage() {
           >
             {showNew ? 'סגור' : '+ עסקה ידנית'}
           </button>
+          </>
         }
       >
         יומן מסחר

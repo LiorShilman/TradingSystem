@@ -32,10 +32,12 @@ export interface TvQuote {
   delayedMin: number;
   /** TradingView's description ("Bitcoin / U.S. dollar"). */
   name: string;
+  /** TradingView says the market is closed now (current_session "out_of_session": weekend, holiday, outside hours). */
+  closed?: true;
 }
 
 /**
- * TradingView scanner response (columns: close, pricescale, update_mode, description) → quotes.
+ * TradingView scanner response (columns: close, pricescale, update_mode, description, current_session) → quotes.
  * Real-time ("streaming") and delayed ("delayed_streaming_<seconds>") rows are kept, the delay recorded,
  * so a delayed price is shown as delayed and never alerted on. Other modes (end of day…) are dropped.
  */
@@ -43,7 +45,7 @@ export function parseTvScan(json: unknown): Record<string, TvQuote> {
   const rows = (json as { data?: Array<{ s?: unknown; d?: unknown[] }> })?.data;
   const out: Record<string, TvQuote> = {};
   for (const row of Array.isArray(rows) ? rows : []) {
-    const [close, scale, mode, desc] = row.d ?? [];
+    const [close, scale, mode, desc, session] = row.d ?? [];
     if (typeof row.s !== 'string' || typeof mode !== 'string') continue;
     const delayed = /^delayed_streaming_(\d+)$/.exec(mode);
     if (mode !== 'streaming' && !delayed) continue;
@@ -53,6 +55,7 @@ export function parseTvScan(json: unknown): Record<string, TvQuote> {
       price: decStr(new Decimal(close).toDecimalPlaces(dp)),
       delayedMin: delayed ? Math.max(1, Math.round(Number(delayed[1]) / 60)) : 0,
       name: typeof desc === 'string' ? desc.slice(0, 120) : '',
+      ...(session === 'out_of_session' ? { closed: true as const } : {}),
     };
   }
   return out;

@@ -10,3 +10,5 @@ export * from './alerts';
 export * from './journal';
 export * from './watchlists';
 export * from './advisor';
+export * from './stats';
+export * from './calendar';

@@ -9,6 +9,8 @@ export interface Quote {
   /** Minutes behind real time; absent = real time. */
   delayedMin?: number;
   name?: string;
+  /** TradingView reports the market closed (weekend, holiday, outside hours). */
+  closed?: true;
 }
 
 /** Live quotes for symbols (refreshed every 30s). Missing symbols simply have no quote. */

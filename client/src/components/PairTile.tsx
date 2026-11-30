@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { dec, symbolTicker } from '@trading/shared';
+import { CurrencyFlag } from './Flag';
 
-// Windows doesn't render flag emojis, so currencies get colored badges with their sign.
+// Windows doesn't render flag emojis, so currency flags are SVG files (components/Flag); CCY keeps colors and names.
 const CCY: Record<string, { sign: string; cls: string; accent: string; name: string }> = {
   USD: { sign: '$', cls: 'bg-emerald-500/15 text-emerald-600 ring-emerald-500/30 dark:text-emerald-300', accent: 'border-s-emerald-500', name: 'דולר אמריקאי' },
   EUR: { sign: '€', cls: 'bg-blue-500/15 text-blue-600 ring-blue-500/30 dark:text-blue-300', accent: 'border-s-blue-500', name: 'אירו' },
@@ -11,20 +12,13 @@ const CCY: Record<string, { sign: string; cls: string; accent: string; name: str
   CHF: { sign: '₣', cls: 'bg-red-500/15 text-red-600 ring-red-500/30 dark:text-red-300', accent: 'border-s-red-500', name: 'פרנק שווייצרי' },
   AUD: { sign: 'A$', cls: 'bg-amber-500/15 text-amber-600 ring-amber-500/30 dark:text-amber-300', accent: 'border-s-amber-500', name: 'דולר אוסטרלי' },
   CAD: { sign: 'C$', cls: 'bg-orange-500/15 text-orange-600 ring-orange-500/30 dark:text-orange-300', accent: 'border-s-orange-500', name: 'דולר קנדי' },
+  CNY: { sign: '元', cls: 'bg-yellow-500/15 text-yellow-600 ring-yellow-500/30 dark:text-yellow-300', accent: 'border-s-yellow-500', name: 'יואן סיני' },
   NZD: { sign: 'N$', cls: 'bg-teal-500/15 text-teal-600 ring-teal-500/30 dark:text-teal-300', accent: 'border-s-teal-500', name: 'דולר ניו זילנדי' },
 };
 
 /** Accent border class and Hebrew name of a currency (for section headers). */
 export const currencyMeta = (code: string) => CCY[code] ?? { sign: code[0] ?? '?', cls: 'bg-slate-500/15 text-slate-500 ring-slate-500/30', accent: 'border-s-slate-500', name: code };
 
-export function Badge({ code, className = '' }: { code: string; className?: string }) {
-  const c = CCY[code] ?? { sign: code[0], cls: 'bg-slate-500/15 text-slate-500 ring-slate-500/30' };
-  return (
-    <span className={`inline-flex size-7 items-center justify-center rounded-full text-[11px] font-bold ring-1 ring-inset backdrop-blur ${c.cls} ${className}`} title={code} dir="ltr">
-      {c.sign}
-    </span>
-  );
-}
 
 /** "1.09830" → big "1.0983" + small "0" (the pipette), like TradingView. */
 function Price({ value }: { value: string }) {
@@ -86,9 +80,11 @@ export interface PairTileProps {
   onRemove?: () => void;
   /** Prices were loaded and neither FXCM nor TradingView has this symbol. */
   noSource?: boolean;
+  /** TradingView reports the market closed: a still price is expected, not a fault. */
+  closed?: boolean;
 }
 
-export function PairTile({ symbol, price, points, activePlans = 0, ideas = 0, inZone = false, source, delayedMin, name, onRemove, noSource = false }: PairTileProps) {
+export function PairTile({ symbol, price, points, activePlans = 0, ideas = 0, inZone = false, source, delayedMin, name, onRemove, noSource = false, closed = false }: PairTileProps) {
   const t = symbolTicker(symbol);
   const exchange = symbol.split(':')[0] ?? '';
   const base = t.slice(0, 3);
@@ -116,10 +112,10 @@ export function PairTile({ symbol, price, points, activePlans = 0, ideas = 0, in
   // (typically a pair missing from the FXCM subscription list). Never present it as live.
   const stale = minutes >= 5 && new Set(points.map((p) => p[1])).size === 1;
   // Sampled within the last minute (the server samples every 20s) and actually moving.
-  const fresh = !stale && points.length > 0 && Date.now() - points.at(-1)![0] < 60_000;
+  const fresh = !stale && !closed && points.length > 0 && Date.now() - points.at(-1)![0] < 60_000;
   const first = points[0]?.[1];
   const last = price ?? points.at(-1)?.[1];
-  const changePct = !stale && first && last && points.length >= 2 ? dec(last).minus(dec(first)).div(dec(first)).times(100) : null;
+  const changePct = !stale && !closed && first && last && points.length >= 2 ? dec(last).minus(dec(first)).div(dec(first)).times(100) : null;
   const up = changePct ? !changePct.isNegative() : true;
 
   const tile = (
@@ -136,13 +132,13 @@ export function PairTile({ symbol, price, points, activePlans = 0, ideas = 0, in
         className={`pointer-events-none absolute inset-0 transition-opacity duration-700 ${flash ? 'opacity-100' : 'opacity-0'} ${flash === 'up' ? 'bg-emerald-500/10' : 'bg-rose-500/10'}`}
       />
 
-      {/* Row 1: name (currency badges for real pairs) */}
+      {/* Row 1: name (currency flags for real pairs) */}
       <div className="relative flex items-center gap-2.5" dir="ltr">
         {isPair ? (
           <>
             <div className="flex shrink-0 items-center gap-1">
-              <Badge code={base} />
-              <Badge code={quote} />
+              <CurrencyFlag code={base} size="md" />
+              <CurrencyFlag code={quote} size="md" />
             </div>
             <span className="min-w-0 truncate text-[15px] font-semibold tracking-wide">
               {base}
@@ -184,6 +180,10 @@ export function PairTile({ symbol, price, points, activePlans = 0, ideas = 0, in
         {noSource && !price ? (
           <div className="flex h-10 items-center justify-center rounded-lg bg-slate-500/10 text-[11px] text-slate-500" title="FXCM לא מכיר את הסימול (או שאינו ברשימת המינוי), ו-TradingView לא מחזיר לו מחיר">
             אין מקור מחיר לסימול הזה
+          </div>
+        ) : closed ? (
+          <div className="flex h-10 items-center justify-center gap-1.5 rounded-lg bg-slate-500/10 text-[11px] font-medium text-slate-500 dark:text-slate-400" title="לפי TradingView השוק סגור עכשיו (סוף שבוע, חג או מחוץ לשעות המסחר) — המחיר האחרון ידוע">
+            🌙 השוק סגור
           </div>
         ) : stale ? (
           <div

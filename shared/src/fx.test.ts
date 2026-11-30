@@ -83,15 +83,15 @@ describe('TradingView scanner quotes', () => {
   it('rounds to the symbol price scale, records the delay, drops other modes', () => {
     const json = {
       data: [
-        { s: 'FX:GBPJPY', d: [209.25700000000001, 1000, 'streaming', 'British Pound / Japanese Yen'] },
+        { s: 'FX:GBPJPY', d: [209.25700000000001, 1000, 'streaming', 'British Pound / Japanese Yen', 'out_of_session'] },
         { s: 'FX:AUDNZD', d: [1.2169800000000001, 100000, 'streaming'] },
-        { s: 'NASDAQ:AAPL', d: [355.58, 100, 'delayed_streaming_900', 'Apple Inc.'] },
+        { s: 'NASDAQ:AAPL', d: [355.58, 100, 'delayed_streaming_900', 'Apple Inc.', 'market'] },
         { s: 'TASE:X', d: [10, 100, 'endofday'] },
         { s: 'FX:BAD', d: [null, 100000, 'streaming'] },
       ],
     };
     expect(parseTvScan(json)).toEqual({
-      'FX:GBPJPY': { price: '209.257', delayedMin: 0, name: 'British Pound / Japanese Yen' },
+      'FX:GBPJPY': { price: '209.257', delayedMin: 0, name: 'British Pound / Japanese Yen', closed: true },
       'FX:AUDNZD': { price: '1.21698', delayedMin: 0, name: '' },
       'NASDAQ:AAPL': { price: '355.58', delayedMin: 15, name: 'Apple Inc.' },
     });

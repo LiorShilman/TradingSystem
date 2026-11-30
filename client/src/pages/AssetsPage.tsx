@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useState, type FormEvent } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { ACTIVE_PLAN_STATUSES, formatIsrael, normalizeSymbol, watchlistSymbols, type Plan, type Watchlist, type WatchlistSection } from '@trading/shared';
-import { Badge, PairTile, currencyMeta } from '../components/PairTile';
+import { CurrencyFlag } from '../components/Flag';
+import { PairTile, currencyMeta } from '../components/PairTile';
 import { SymbolInput } from '../components/SymbolInput';
 import { ErrorBox, PageTitle } from '../components/ui';
 import { api, ApiError } from '../lib/api';
@@ -56,6 +57,7 @@ function WatchlistView({ list, assets, plans, onSaved }: { list: Watchlist; asse
   const activePlans = plans.filter((p) => ACTIVE_PLAN_STATUSES.includes(p.status));
   const quotes = Object.values(history).filter((h) => h.quote);
   const delayed = quotes.filter((h) => h.quote?.delayedMin).length;
+  const closed = quotes.filter((h) => h.quote?.closed).length;
 
   async function save(sections: WatchlistSection[], name = list.name) {
     setError(null);
@@ -80,10 +82,15 @@ function WatchlistView({ list, assets, plans, onSaved }: { list: Watchlist; asse
     <section className="space-y-4">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <p className="text-xs text-slate-500">
-          {quotes.length ? (
+          {quotes.length && closed === quotes.length ? (
+            <span className="inline-flex items-center gap-1 text-slate-500 dark:text-slate-400" title="לפי TradingView — סוף שבוע, חג או מחוץ לשעות המסחר">
+              🌙 השוק סגור כרגע · מוצגים המחירים האחרונים
+            </span>
+          ) : quotes.length ? (
             <span className="inline-flex items-center gap-1 text-emerald-600 dark:text-emerald-400">
               <span className="size-1.5 animate-pulse rounded-full bg-emerald-500" /> מחירים מ-FXCM ומ-TradingView · גרף ושינוי של השעה האחרונה
               {delayed > 0 && <span className="text-amber-600 dark:text-amber-400"> · {delayed} באיחור (מסומנים)</span>}
+              {closed > 0 && <span className="text-slate-500 dark:text-slate-400"> · {closed} בשוק סגור</span>}
             </span>
           ) : (
             'טוען מחירים…'
@@ -97,8 +104,10 @@ function WatchlistView({ list, assets, plans, onSaved }: { list: Watchlist; asse
                 <button
                   key={g.key}
                   onClick={() => setGroup(g.key)}
-                  className={`rounded-lg px-3 py-1 text-sm transition ${group === g.key ? 'bg-white font-semibold shadow-sm dark:bg-slate-700' : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'}`}
+                  dir={isCurrency(g.label) ? 'ltr' : undefined}
+                  className={`inline-flex items-center gap-1.5 rounded-lg px-3 py-1 text-sm transition ${group === g.key ? 'bg-white font-semibold shadow-sm dark:bg-slate-700' : 'text-slate-600 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'}`}
                 >
+                  {isCurrency(g.label) && <CurrencyFlag code={g.label} />}
                   {g.label}
                 </button>
               ))}
@@ -134,7 +143,7 @@ function WatchlistView({ list, assets, plans, onSaved }: { list: Watchlist; asse
               className={`min-w-0 space-y-4 rounded-2xl border border-s-4 border-y-slate-200 border-e-slate-200 bg-white/60 p-4 dark:border-y-slate-800 dark:border-e-slate-800 dark:bg-slate-900/40 ${ccy ? meta.accent : 'border-s-sky-500/60'}`}
             >
               <div className="flex flex-wrap items-center gap-3">
-                {ccy && <Badge code={s.name} className="size-10 text-sm" />}
+                {ccy && <CurrencyFlag code={s.name} size="lg" />}
                 <div>
                   <h3 className="text-lg font-bold leading-tight" dir="ltr">
                     {s.name || 'ללא קבוצה'}
@@ -160,6 +169,7 @@ function WatchlistView({ list, assets, plans, onSaved }: { list: Watchlist; asse
                     inZone={x.inZone}
                     onRemove={editing ? () => remove(s.idx, x.sym) : undefined}
                     noSource={!!x.h && !x.h.quote}
+                    closed={!!x.h?.quote?.closed}
                   />
                 ))}
               </div>

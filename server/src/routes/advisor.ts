@@ -8,6 +8,8 @@ import {
   advisorStartSchema,
   candleFacts,
   candleTable,
+  currenciesForSymbol,
+  fmtEconValue,
   dec,
   DIRECTION_LABELS,
   nowUtcIso,
@@ -16,6 +18,7 @@ import {
   type AdvisorStart,
   type AdvisorTurn,
 } from '@trading/shared';
+import type { CalendarHub } from '../calendar';
 import type { CandleHub } from '../candles';
 import { HttpError, notFound, parse } from '../http';
 import type { QuoteHub } from '../quotes';
@@ -73,6 +76,7 @@ export interface AdvisorDeps {
   quoteHub: QuoteHub;
   candles: CandleHub;
   specs: SpecHub;
+  calendar?: CalendarHub;
 }
 
 const CANDLES_FETCH = 120;
@@ -89,7 +93,7 @@ export async function buildAdvisorContext(store: Store, deps: AdvisorDeps, input
     const q = (await deps.quoteHub.get([symbol]))[symbol];
     if (q) {
       const src = q.source === 'fxcmgr' ? 'FXCM' : 'TradingView';
-      const state = q.delayedMin ? `delayed ${q.delayedMin} min` : deps.quoteHub.isLive(symbol) ? 'live' : 'not updating';
+      const state = q.delayedMin ? `delayed ${q.delayedMin} min` : q.closed ? 'market closed now (per TradingView), last known price' : deps.quoteHub.isLive(symbol) ? 'live' : 'not updating';
       lines.push(`Current price: ${q.price} (${src}, ${state}, at ${q.at.slice(0, 19)}Z)`);
       included.push(`מחיר נוכחי (${src}${q.delayedMin ? `, מאוחר ${q.delayedMin} דק׳` : ''})`);
     } else lines.push('Current price: not available');
@@ -173,6 +177,23 @@ export async function buildAdvisorContext(store: Store, deps: AdvisorDeps, input
       lines.push(`- ${t.closedAt?.slice(0, 10)} ${t.direction === 'long' ? 'LONG' : 'SHORT'}: ${t.r ?? '?'}R, net ${t.netPnl ?? '?'} ${t.currency}; followed plan: ${t.followedPlan ?? 'n/a'}${lesson}`);
     }
     included.push(`${past.length} עסקאות קודמות בנכס`);
+  }
+
+  // Economic calendar: this symbol's currencies, last 12h (with results) and next 48h, medium+ importance.
+  if (deps.calendar) {
+    const currencies = currenciesForSymbol(symbol);
+    const cal = await deps.calendar.around(currencies, { hours: 48, pastHours: 12, minImportance: 0 }).catch(() => ({ ok: false, events: [] }));
+    if (!cal.ok) lines.push('', 'Economic calendar: not available right now — tell the user to check it.');
+    else {
+      lines.push('', `Economic calendar (TradingView), ${currencies.join('/')} events of medium/high importance, last 12h and next 48h (UTC):`);
+      if (!cal.events.length) lines.push('- none');
+      for (const e of cal.events) {
+        const vals = [e.actual !== null ? `actual ${fmtEconValue(e.actual, e)}` : '', e.forecast !== null ? `forecast ${fmtEconValue(e.forecast, e)}` : '', e.previous !== null ? `previous ${fmtEconValue(e.previous, e)}` : ''].filter(Boolean).join(', ');
+        lines.push(`- ${e.date.slice(0, 16).replace('T', ' ')} ${e.currency} [${e.importance === 1 ? 'HIGH' : 'medium'}] ${e.title}${e.period ? ` (${e.period})` : ''}${vals ? `: ${vals}` : ''}`);
+      }
+      const high = cal.events.filter((e) => e.importance === 1 && Date.parse(e.date) > Date.now()).length;
+      included.push(high ? `לוח כלכלי (${high} אירועים חשובים קרובים)` : 'לוח כלכלי');
+    }
   }
 
   if (input.image) included.push('צילום הגרף');

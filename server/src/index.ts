@@ -9,6 +9,7 @@ import { Telegram, makeTelegramApi } from './telegram';
 import { defaultTvQuoteClient } from './tradingview';
 import { ensureWatchlists } from './routes/watchlists';
 import { claudeAdvisorModel } from './routes/advisor';
+import { defaultCalendarFetcher } from './calendar';
 import { connectFirestore, createFirestoreStore } from './store/firestore';
 
 const config = loadConfig();
@@ -25,6 +26,7 @@ const app = createApp(store, {
   publicUrl: config.publicUrl,
   webhookUrl: config.webhookUrl,
   tvQuoteClient: defaultTvQuoteClient,
+  calendarFetcher: defaultCalendarFetcher,
   advisorModel: config.anthropicApiKey ? claudeAdvisorModel(config.anthropicApiKey) : null,
 });
 

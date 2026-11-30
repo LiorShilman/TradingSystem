@@ -14,6 +14,8 @@ export interface Quote {
   delayedMin?: number;
   /** Instrument description from TradingView, when known. */
   name?: string;
+  /** TradingView reports the market closed (weekend, holiday, outside hours) — a still price is expected, not a fault. */
+  closed?: true;
 }
 
 /**
@@ -98,10 +100,10 @@ export class QuoteHub {
   private knownOffers = new Set<string>();
   private names = new Map<string, string>();
 
-  private record(symbol: string, price: string, source: QuoteSource, delayedMin = 0) {
+  private record(symbol: string, price: string, source: QuoteSource, delayedMin = 0, closed = false) {
     const now = this.now();
     const name = this.names.get(symbol);
-    const q: Quote = { price, at: new Date(now).toISOString(), source, ...(delayedMin ? { delayedMin } : {}), ...(name ? { name } : {}) };
+    const q: Quote = { price, at: new Date(now).toISOString(), source, ...(delayedMin ? { delayedMin } : {}), ...(name ? { name } : {}), ...(closed ? { closed: true as const } : {}) };
     this.latest.set(symbol, { q, t: now });
     const prevSource = this.historySource.get(symbol);
     this.historySource.set(symbol, source);
@@ -171,7 +173,7 @@ export class QuoteHub {
       const tv = fromTv[symbol];
       const fx = fromFxcm[symbol];
       // A frozen FXCM price is still returned when TradingView has nothing — the UI marks it as not updating.
-      if (tv) out[symbol] = this.record(symbol, tv.price, 'tradingview', tv.delayedMin);
+      if (tv) out[symbol] = this.record(symbol, tv.price, 'tradingview', tv.delayedMin, tv.closed);
       else if (fx) out[symbol] = this.record(symbol, fx, 'fxcmgr');
     }
     return out;

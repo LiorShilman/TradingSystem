@@ -20,6 +20,8 @@ import { PlansPage } from './pages/PlansPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { TradePage } from './pages/TradePage';
 import { TradesPage } from './pages/TradesPage';
+import { TradeStatsPage } from './pages/TradeStatsPage';
+import { CalendarPage } from './pages/CalendarPage';
 
 function App() {
   const { loggedIn } = useAuth();
@@ -33,11 +35,13 @@ function App() {
         <Route path="plans/new" element={<NewPlanPage />} />
         <Route path="plans/:id" element={<PlanPage />} />
         <Route path="trades" element={<TradesPage />} />
+        <Route path="trades/stats" element={<TradeStatsPage />} />
         <Route path="trades/:id" element={<TradePage />} />
         <Route path="ideas" element={<IdeasPage />} />
         <Route path="ideas/:id" element={<IdeaPage />} />
         <Route path="assets" element={<AssetsPage />} />
         <Route path="assets/:symbol" element={<AssetPage />} />
+        <Route path="calendar" element={<CalendarPage />} />
         <Route path="alerts" element={<AlertsPage />} />
         <Route path="accounts" element={<AccountsPage />} />
         <Route path="accounts/:id" element={<AccountPage />} />

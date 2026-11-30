@@ -9,6 +9,7 @@ const NAV = [
   { to: '/ideas', label: 'רעיונות' },
   { to: '/assets', label: 'נכסים' },
   { to: '/alerts', label: 'התראות' },
+  { to: '/calendar', label: 'לוח כלכלי' },
   { to: '/accounts', label: 'חשבונות' },
   { to: '/settings', label: 'הגדרות' },
 ];

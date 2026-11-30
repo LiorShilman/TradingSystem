@@ -16,6 +16,7 @@ let store: Store;
 let fxcm: Record<string, number>; // FXCM pair → rate; missing pair = bridge error
 let tv: Record<string, string>;
 let tvDelayed: Record<string, number>;
+let tvClosed: Set<string>;
 let fxcmAsked: string[];
 let tvAsked: string[][];
 let tvDown: boolean;
@@ -30,7 +31,7 @@ const fxcmgr: FxcmgrClient = async (_cfg, _path, body) => {
 const tvClient: TvQuoteClient = async (symbols) => {
   tvAsked.push(symbols);
   if (tvDown) throw new Error('HTTP 403');
-  return Object.fromEntries(symbols.filter((s) => s in tv).map((s) => [s, { price: tv[s]!, delayedMin: tvDelayed[s] ?? 0, name: `name of ${s}` }]));
+  return Object.fromEntries(symbols.filter((s) => s in tv).map((s) => [s, { price: tv[s]!, delayedMin: tvDelayed[s] ?? 0, name: `name of ${s}`, ...(tvClosed.has(s) ? { closed: true as const } : {}) }]));
 };
 
 beforeEach(async () => {
@@ -40,6 +41,7 @@ beforeEach(async () => {
   tvAsked = [];
   tvDown = false;
   tvDelayed = {};
+  tvClosed = new Set();
   fxcmAsked = [];
   now = Date.parse('2026-11-27T10:00:00Z');
   const app = createApp(store, { adminKey: KEY, filesDir: TMP });
@@ -146,5 +148,18 @@ describe('QuoteHub sources', () => {
     tv['NASDAQ:MSTR'] = '80.10';
     await h.get(['NASDAQ:MSTR']);
     expect(h.isLive('NASDAQ:MSTR')).toBe(false);
+  });
+
+  it('weekend: FXCM frozen, TradingView says the market is closed → the quote is marked closed', async () => {
+    const h = hub();
+    fxcm['EUR/USD'] = 1.0932;
+    tv['FX:EURUSD'] = '1.09325';
+    tvClosed.add('FX:EURUSD');
+    expect((await h.get(['FX:EURUSD']))['FX:EURUSD']!.closed).toBeUndefined(); // FXCM, not yet frozen
+    step(FXCM_FROZEN_MS);
+    expect(await h.get(['FX:EURUSD'])).toMatchObject({ 'FX:EURUSD': { price: '1.09325', source: 'tradingview', closed: true } });
+    tvClosed.clear(); // Sunday open
+    step();
+    expect((await h.get(['FX:EURUSD']))['FX:EURUSD']!.closed).toBeUndefined();
   });
 });

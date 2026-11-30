@@ -30,6 +30,7 @@ import {
   type InstrumentSpec,
 } from '@trading/shared';
 import { AdvisorButton } from '../components/Advisor';
+import { UpcomingEvents } from './CalendarPage';
 import { NewTradeForm } from '../components/NewTradeForm';
 import { NotesTimeline } from '../components/Notes';
 import { WebhookSetup } from './AlertsPage';
@@ -194,6 +195,7 @@ function PlanEditor({ initial }: { initial: Plan }) {
             </span>
           )}
         </div>
+        <UpcomingEvents symbol={plan.symbol} />
         <div className="flex flex-wrap items-center justify-between gap-2">
           <StatusActions status={plan.status} onSet={setStatus} onOpenTrade={() => setOpening((o) => !o)} />
           <AdvisorButton symbol={plan.symbol} planId={plan.id} accountId={plan.accountId} noteParent={{ kind: 'plan', id: plan.id }} />
