@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { dec, decStr, formatIsrael, type Account, type BrokerSnapshot, type FxcmgrConfig } from '@trading/shared';
 import { api, ApiError } from '../lib/api';
+import { InDisplay, useDisplayRates } from './InDisplay';
 import { ErrorBox, Field, Money } from './ui';
 
 const POLL_MS = 60_000;
@@ -117,6 +118,7 @@ function ConnectForm({ initial, onSave, onCancel }: { initial: FxcmgrConfig | nu
 
 function LivePanel({ account }: { account: Account }) {
   const [snap, setSnap] = useState<BrokerSnapshot | null>(null);
+  const fx = useDisplayRates();
   const [error, setError] = useState<string | null>(null);
 
   const load = useCallback(async () => {
@@ -155,12 +157,15 @@ function LivePanel({ account }: { account: Account }) {
       <div className="grid gap-3 sm:grid-cols-3">
         <Stat label="Equity בברוקר">
           <Money value={snap.equity} currency={cur} />
+          <InDisplay value={snap.equity} currency={cur} fx={fx} className="text-xs font-normal text-slate-500" />
         </Stat>
         <Stat label="רווח/הפסד יומי">
           <Money value={snap.dayPL} currency={cur} colored />
+          <InDisplay value={snap.dayPL} currency={cur} fx={fx} className="text-xs font-normal text-slate-500" />
         </Stat>
         <Stat label="רווח/הפסד פתוח">
           <Money value={snap.openPL} currency={cur} colored />
+          <InDisplay value={snap.openPL} currency={cur} fx={fx} className="text-xs font-normal text-slate-500" />
         </Stat>
       </div>
 

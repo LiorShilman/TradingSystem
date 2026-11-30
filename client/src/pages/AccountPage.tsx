@@ -17,6 +17,7 @@ import {
   type CashflowType,
 } from '@trading/shared';
 import { BrokerSection } from '../components/BrokerSection';
+import { InDisplay, useDisplayRates } from '../components/InDisplay';
 import { ErrorBox, Field, Money, PageTitle } from '../components/ui';
 import { api, ApiError } from '../lib/api';
 import { useAsync } from '../lib/useAsync';
@@ -28,6 +29,7 @@ export function AccountPage() {
   const flows = useAsync(() => api<Cashflow[]>(`/cashflows?accountId=${encodeURIComponent(id)}`), [id]);
   const [editing, setEditing] = useState<Cashflow | null>(null);
   const [actionError, setActionError] = useState<string | null>(null);
+  const fx = useDisplayRates();
 
   const refresh = () => {
     void account.reload();
@@ -98,6 +100,7 @@ export function AccountPage() {
           <div className="mt-1 text-3xl font-bold">
             <Money value={a.balance} currency={a.baseCurrency} />
           </div>
+          <InDisplay value={a.balance} currency={a.baseCurrency} fx={fx} className="mt-0.5 text-base text-slate-500" />
         </div>
         <div className="space-y-1 text-end text-xs text-slate-500">
           <div>יתרה = הפקדות + ריבית ± התאמות − משיכות − עמלות + רווח/הפסד נטו מעסקאות ביומן</div>
