@@ -61,6 +61,41 @@ export function parseTvScan(json: unknown): Record<string, TvQuote> {
   return out;
 }
 
+export interface FxcmgrOfferQuote {
+  bid: string;
+  ask: string;
+  pointSize: number;
+  /** FXCM's last update of this offer (UTC ISO). */
+  time: string;
+  /** "T" = streaming; anything else = FXCM does not update this offer for the account (not in the subscription). */
+  streaming: boolean;
+}
+
+/**
+ * FXCMgr get_model "Quotes:<a>,<b>,..." → bid/ask by instrument, rounded to each offer's digits
+ * (the bridge sends doubles like 1.0922299999999998). Throws when the bridge answered with an error
+ * or a shape it doesn't know (an older bridge), so the caller can fall back to one request per pair.
+ */
+export function parseFxcmgrQuotes(json: unknown): Record<string, FxcmgrOfferQuote> {
+  const rows = (json as { quotes?: unknown })?.quotes;
+  if (!Array.isArray(rows)) throw new Error(`FXCMgr Quotes: ${(json as { error?: string })?.error ?? 'תשובה לא מוכרת'}`);
+  const out: Record<string, FxcmgrOfferQuote> = {};
+  for (const r of rows as Array<Record<string, unknown>>) {
+    const { instrument, bid, ask, digits, pointSize, time, status } = r;
+    if (typeof instrument !== 'string' || typeof bid !== 'number' || typeof ask !== 'number' || !(bid > 0) || !(ask > 0)) continue;
+    const dp = typeof digits === 'number' && digits >= 0 && digits <= 10 ? digits : 8;
+    out[instrument] = {
+      // Fixed to the offer's digits (1.09250, not 1.0925), so bid and ask line up as FXCM quotes them.
+      bid: new Decimal(bid).toFixed(dp),
+      ask: new Decimal(ask).toFixed(dp),
+      pointSize: typeof pointSize === 'number' && pointSize > 0 ? pointSize : 0,
+      time: typeof time === 'string' ? time : '',
+      streaming: status === 'T',
+    };
+  }
+  return out;
+}
+
 /** Combine FXCMgr quotes ({ "USD/ILS": "3.29861", ... }) into units-per-USD rates. */
 export function fxcmgrRates(quotes: Partial<Record<string, string>>): FxSnapshot['rates'] {
   const rates: FxSnapshot['rates'] = {};

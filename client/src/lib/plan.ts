@@ -11,6 +11,8 @@ export interface Quote {
   name?: string;
   /** TradingView reports the market closed (weekend, holiday, outside hours). */
   closed?: true;
+  bid?: string;
+  ask?: string;
 }
 
 /** Live quotes for symbols (refreshed every 30s). Missing symbols simply have no quote. */

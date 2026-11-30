@@ -22,7 +22,9 @@ let tvAsked: string[][];
 let tvDown: boolean;
 let now: number;
 
+// An older bridge: one /subscribe per pair, models=Quotes unknown (answers without a "quotes" list).
 const fxcmgr: FxcmgrClient = async (_cfg, _path, body) => {
+  if (!body.startsWith('pairs=')) return { error: 'Wrong Params' };
   const pair = body.replace('pairs=', '');
   fxcmAsked.push(pair);
   if (!(pair in fxcm)) throw new Error('unknown pair');
@@ -43,6 +45,8 @@ beforeEach(async () => {
   tvDelayed = {};
   tvClosed = new Set();
   fxcmAsked = [];
+  batchCalls = [];
+  fxIdle = new Set();
   now = Date.parse('2026-11-27T10:00:00Z');
   const app = createApp(store, { adminKey: KEY, filesDir: TMP });
   await request(app)
@@ -53,6 +57,20 @@ beforeEach(async () => {
 });
 
 const hub = () => new QuoteHub(store, { fxcmgr, tv: tvClient, now: () => now });
+
+// The current bridge: models=Quotes answers bid/ask of many offers at once, with FXCM's subscription status.
+let batchCalls: string[];
+let fxIdle: Set<string>;
+const batchBridge: FxcmgrClient = async (_cfg, path, body) => {
+  if (path !== '/trading/get_model' || !body.startsWith('models=Quotes:')) throw new Error('unexpected ' + body);
+  batchCalls.push(body);
+  const wanted = body.slice('models=Quotes:'.length).split(',');
+  return {
+    quotes: wanted.filter((o) => o in fxcm).map((o) => ({ instrument: o, bid: fxcm[o], ask: fxcm[o]! + 0.00013, digits: 5, pointSize: 0.0001, time: '2026-11-30T08:00:00.000Z', status: fxIdle.has(o) ? 'D' : 'T' })),
+    missing: wanted.filter((o) => !(o in fxcm)),
+  };
+};
+const batchHub = () => new QuoteHub(store, { fxcmgr: batchBridge, tv: tvClient, now: () => now });
 const step = (ms = 20_000) => {
   now += ms;
 };
@@ -161,5 +179,48 @@ describe('QuoteHub sources', () => {
     tvClosed.clear(); // Sunday open
     step();
     expect((await h.get(['FX:EURUSD']))['FX:EURUSD']!.closed).toBeUndefined();
+  });
+});
+
+describe('QuoteHub with the batch bridge (models=Quotes)', () => {
+  it('one bridge request for all symbols; price = bid, with bid/ask rounded to the offer digits', async () => {
+    fxcm['EUR/USD'] = 1.0921;
+    fxcm['XAU/USD'] = 3673.1;
+    const q = await batchHub().get(['FX:EURUSD', 'FX:XAUUSD', 'FX:GBPUSD']);
+    expect(batchCalls).toEqual(['models=Quotes:EUR/USD,XAU/USD,GBP/USD']);
+    expect(q['FX:EURUSD']).toMatchObject({ price: '1.09210', bid: '1.09210', ask: '1.09223', source: 'fxcmgr' });
+    expect(q['FX:XAUUSD']).toMatchObject({ price: '3673.10000', source: 'fxcmgr' }); // the mock quotes everything with 5 digits
+    expect(q['FX:GBPUSD']).toBeUndefined();
+  });
+
+  it('an offer FXCM does not stream (status D) goes straight to TradingView, with its bid/ask', async () => {
+    fxcm['CHF/JPY'] = 190.411;
+    fxIdle.add('CHF/JPY');
+    tv['FX:CHFJPY'] = '190.42';
+    expect(await batchHub().get(['FX:CHFJPY'])).toMatchObject({ 'FX:CHFJPY': { price: '190.42', source: 'tradingview' } });
+  });
+
+  it('a not-streamed FXCM price is still shown when TradingView has nothing', async () => {
+    fxcm['CHF/JPY'] = 190.411;
+    fxIdle.add('CHF/JPY');
+    expect(await batchHub().get(['FX:CHFJPY'])).toMatchObject({ 'FX:CHFJPY': { price: '190.41100', source: 'fxcmgr' } });
+  });
+
+  it('polled every 2s: FXCM asked each time, TradingView at most every 15s, sparkline keeps a point per 15s', async () => {
+    const h = batchHub();
+    fxcm['EUR/USD'] = 1.0921;
+    tv['FX:CHFJPY'] = '190.42';
+    for (let i = 0; i < 5; i++) {
+      fxcm['EUR/USD'] = 1.0921 + i / 10000;
+      await h.get(['FX:EURUSD', 'FX:CHFJPY']);
+      step(2_000);
+    }
+    expect(batchCalls).toHaveLength(5);
+    expect(tvAsked).toHaveLength(1);
+    expect((await h.get(['FX:EURUSD']))['FX:EURUSD']!.price).toBe('1.09250');
+    expect(h.historyFor(['FX:EURUSD'])['FX:EURUSD']).toHaveLength(1);
+    step(15_000);
+    await h.get(['FX:EURUSD']);
+    expect(h.historyFor(['FX:EURUSD'])['FX:EURUSD']).toHaveLength(2);
   });
 });

@@ -20,22 +20,37 @@ interface AssetRow {
 
 type History = Record<string, { quote: Quote | null; points: Array<[number, string]> }>;
 
-/** Prices + up to an hour of sparkline points, refreshed every 20s while the tab is visible. */
+/** Live prices every 2s and up to an hour of sparkline points every 20s, while the tab is visible. */
 function useQuoteHistory(symbols: readonly string[]) {
   const [data, setData] = useState<History>({});
   const key = symbols.join(',');
   useEffect(() => {
     if (!key) return;
     let alive = true;
-    const load = () =>
-      api<History>(`/quotes/history?symbols=${encodeURIComponent(key)}`)
+    const q = encodeURIComponent(key);
+    const visible = () => document.visibilityState === 'visible';
+    const loadHistory = () =>
+      api<History>(`/quotes/history?symbols=${q}`)
         .then((d) => alive && setData(d))
         .catch(() => undefined);
-    void load();
-    const t = setInterval(() => document.visibilityState === 'visible' && void load(), 20_000);
+    const loadPrices = () =>
+      api<Record<string, Quote>>(`/quotes?symbols=${q}`)
+        .then((quotes) => {
+          if (!alive) return;
+          setData((prev) => {
+            const next = { ...prev };
+            for (const [s, quote] of Object.entries(quotes)) next[s] = { points: prev[s]?.points ?? [], quote };
+            return next;
+          });
+        })
+        .catch(() => undefined);
+    void loadHistory();
+    const tPrices = setInterval(() => visible() && void loadPrices(), 2_000);
+    const tHistory = setInterval(() => visible() && void loadHistory(), 20_000);
     return () => {
       alive = false;
-      clearInterval(t);
+      clearInterval(tPrices);
+      clearInterval(tHistory);
     };
   }, [key]);
   return data;
@@ -170,6 +185,8 @@ function WatchlistView({ list, assets, plans, onSaved }: { list: Watchlist; asse
                     onRemove={editing ? () => remove(s.idx, x.sym) : undefined}
                     noSource={!!x.h && !x.h.quote}
                     closed={!!x.h?.quote?.closed}
+                    bid={x.h?.quote?.bid}
+                    ask={x.h?.quote?.ask}
                   />
                 ))}
               </div>

@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { dec, symbolTicker } from '@trading/shared';
+import { dec, pipSize, symbolTicker } from '@trading/shared';
 import { CurrencyFlag } from './Flag';
 
 // Windows doesn't render flag emojis, so currency flags are SVG files (components/Flag); CCY keeps colors and names.
@@ -82,9 +82,12 @@ export interface PairTileProps {
   noSource?: boolean;
   /** TradingView reports the market closed: a still price is expected, not a fault. */
   closed?: boolean;
+  /** Best bid / ask, when the source has them. */
+  bid?: string;
+  ask?: string;
 }
 
-export function PairTile({ symbol, price, points, activePlans = 0, ideas = 0, inZone = false, source, delayedMin, name, onRemove, noSource = false, closed = false }: PairTileProps) {
+export function PairTile({ symbol, price, points, activePlans = 0, ideas = 0, inZone = false, source, delayedMin, name, onRemove, noSource = false, closed = false, bid, ask }: PairTileProps) {
   const t = symbolTicker(symbol);
   const exchange = symbol.split(':')[0] ?? '';
   const base = t.slice(0, 3);
@@ -97,9 +100,13 @@ export function PairTile({ symbol, price, points, activePlans = 0, ideas = 0, in
   // Flash green/red when the price moves.
   const prev = useRef<string | null>(null);
   const [flash, setFlash] = useState<'up' | 'down' | null>(null);
+  // Direction of the last tick: the price stays green/red until the next move, as on a dealing screen.
+  const [tick, setTick] = useState<'up' | 'down' | null>(null);
   useEffect(() => {
     if (price && prev.current && price !== prev.current) {
-      setFlash(dec(price).gt(dec(prev.current)) ? 'up' : 'down');
+      const d = dec(price).gt(dec(prev.current)) ? 'up' : 'down';
+      setFlash(d);
+      setTick(d);
       const tm = setTimeout(() => setFlash(null), 900);
       prev.current = price;
       return () => clearTimeout(tm);
@@ -117,6 +124,10 @@ export function PairTile({ symbol, price, points, activePlans = 0, ideas = 0, in
   const last = price ?? points.at(-1)?.[1];
   const changePct = !stale && !closed && first && last && points.length >= 2 ? dec(last).minus(dec(first)).div(dec(first)).times(100) : null;
   const up = changePct ? !changePct.isNegative() : true;
+  // Spread in pips for currency pairs and gold/silver, in price units otherwise (indices, oil, crypto).
+  const pipQuoted = isPair || /^X(AU|AG)/.test(t);
+  const spread = bid && ask ? (pipQuoted ? dec(ask).minus(dec(bid)).div(pipSize(symbol)).toFixed(1) : dec(ask).minus(dec(bid)).toString()) : null;
+  const tickColor = stale || closed ? '' : tick === 'up' ? 'text-emerald-600 dark:text-emerald-400' : tick === 'down' ? 'text-rose-600 dark:text-rose-400' : '';
 
   const tile = (
     <Link
@@ -163,8 +174,13 @@ export function PairTile({ symbol, price, points, activePlans = 0, ideas = 0, in
 
       {/* Row 2: price + change */}
       <div className="relative flex items-end justify-between gap-2" dir="ltr">
-        <div className={`${stale ? 'opacity-50' : ''} ${flash === 'up' ? 'text-emerald-600 dark:text-emerald-400' : flash === 'down' ? 'text-rose-600 dark:text-rose-400' : ''} transition-colors duration-500`}>
+        <div className={`flex items-center gap-1 ${stale ? 'opacity-50' : ''} ${tickColor} transition-colors duration-300`} title="הצבע לפי כיוון השינוי האחרון במחיר">
           {price ? <Price value={price} /> : <span className="text-2xl font-semibold text-slate-400">—</span>}
+          {tickColor && (
+            <span className="text-[10px]" aria-hidden>
+              {tick === 'up' ? '▲' : '▼'}
+            </span>
+          )}
         </div>
         {changePct && (
           <span
@@ -175,6 +191,20 @@ export function PairTile({ symbol, price, points, activePlans = 0, ideas = 0, in
           </span>
         )}
       </div>
+
+      {spread !== null && !closed && (
+        <div className="relative -mt-1 flex items-center justify-between gap-2 font-mono text-[11px] tabular-nums text-slate-500" dir="ltr">
+          <span>
+            BID <span className="text-slate-700 dark:text-slate-300">{bid}</span>
+          </span>
+          <span className="rounded bg-slate-500/10 px-1.5 py-px text-[10px]" title={pipQuoted ? 'מרווח בפיפס' : 'מרווח (Ask פחות Bid)'}>
+            {spread}
+          </span>
+          <span>
+            ASK <span className="text-slate-700 dark:text-slate-300">{ask}</span>
+          </span>
+        </div>
+      )}
 
       <div className="relative -mx-1">
         {noSource && !price ? (
@@ -193,7 +223,7 @@ export function PairTile({ symbol, price, points, activePlans = 0, ideas = 0, in
             {fxcmLike ? '⚠ המחיר לא מתעדכן' : 'אין תנועה — מסחר סגור?'}
           </div>
         ) : (
-          <Sparkline points={price && points.length ? [...points.slice(0, -1), [Date.now(), price]] : points} up={up} />
+          <Sparkline points={price && points.length ? [...points, [Date.now(), price]] : points} up={up} />
         )}
       </div>
 

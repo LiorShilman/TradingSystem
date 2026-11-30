@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { effectiveRates, fxcmgrRates, parseBoiRates, parseFrankfurter, parseFxcmgrQuote, parseTvScan, type FxSnapshot } from './fx';
+import { effectiveRates, fxcmgrRates, parseBoiRates, parseFrankfurter, parseFxcmgrQuote, parseFxcmgrQuotes, parseTvScan, type FxSnapshot } from './fx';
 
 describe('FXCMgr quotes', () => {
   it('cleans float noise from the bridge', () => {
@@ -84,7 +84,7 @@ describe('TradingView scanner quotes', () => {
     const json = {
       data: [
         { s: 'FX:GBPJPY', d: [209.25700000000001, 1000, 'streaming', 'British Pound / Japanese Yen', 'out_of_session'] },
-        { s: 'FX:AUDNZD', d: [1.2169800000000001, 100000, 'streaming'] },
+        { s: 'FX:AUDNZD', d: [1.2169800000000001, 100000, 'streaming', '', 'market'] },
         { s: 'NASDAQ:AAPL', d: [355.58, 100, 'delayed_streaming_900', 'Apple Inc.', 'market'] },
         { s: 'TASE:X', d: [10, 100, 'endofday'] },
         { s: 'FX:BAD', d: [null, 100000, 'streaming'] },
@@ -96,5 +96,25 @@ describe('TradingView scanner quotes', () => {
       'NASDAQ:AAPL': { price: '355.58', delayedMin: 15, name: 'Apple Inc.' },
     });
     expect(parseTvScan({})).toEqual({});
+  });
+});
+
+describe('FXCMgr batch quotes', () => {
+  it('rounds bid/ask to the offer digits, reads the subscription status, rejects an older bridge', () => {
+    const q = parseFxcmgrQuotes({
+      quotes: [
+        { instrument: 'EUR/USD', bid: 1.0921, ask: 1.0922299999999998, digits: 5, pointSize: 0.0001, time: '2026-11-30T04:36:17.817Z', status: 'T' },
+        { instrument: 'CHF/JPY', bid: 190.411, ask: 190.44, digits: 3, pointSize: 0.01, time: '2026-11-30T04:35:52.704Z', status: 'D' },
+        { instrument: 'NZD/USD', bid: 0.54532, ask: 0.5455, digits: 5, pointSize: 0.0001, time: '', status: 'T' },
+        { instrument: 'BAD', bid: 0, ask: 1, digits: 2 },
+      ],
+      missing: ['NOPE/X'],
+    });
+    expect(q).toEqual({
+      'EUR/USD': { bid: '1.09210', ask: '1.09223', pointSize: 0.0001, time: '2026-11-30T04:36:17.817Z', streaming: true },
+      'CHF/JPY': { bid: '190.411', ask: '190.440', pointSize: 0.01, time: '2026-11-30T04:35:52.704Z', streaming: false },
+      'NZD/USD': { bid: '0.54532', ask: '0.54550', pointSize: 0.0001, time: '', streaming: true },
+    });
+    expect(() => parseFxcmgrQuotes({ error: 'Wrong Params' })).toThrow('Wrong Params');
   });
 });
